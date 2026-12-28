@@ -71,19 +71,29 @@ jobs:
           cd BluecordPatcher
           gradle jar --no-daemon
 
-      - name: Generate signing keystore and config.ini
+      - name: Prepare signing keystore and config.ini
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: |
           mkdir -p "$RUNNER_TEMP/patcher-base" "$RUNNER_TEMP/decompiled"
-          printf 'bluecord-ci-pass' > "$RUNNER_TEMP/keystore_pass.txt"
-          keytool -genkeypair \
-            -keystore "$RUNNER_TEMP/signing.jks" \
-            -storepass bluecord-ci-pass \
-            -keypass bluecord-ci-pass \
-            -alias bluecord \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 3650 \
-            -dname "CN=BluecordFork, O=Kameil, C=BR"
+          if [ -n "$SIGNING_KEYSTORE_B64" ] && [ -n "$SIGNING_PASSWORD" ]; then
+            echo "Using fixed signing keystore from GitHub Secrets"
+            printf '%s' "$SIGNING_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/signing.jks"
+            printf '%s' "$SIGNING_PASSWORD" > "$RUNNER_TEMP/keystore_pass.txt"
+          else
+            echo "WARNING: signing secrets missing, generating ephemeral keystore"
+            printf 'bluecord-ci-pass' > "$RUNNER_TEMP/keystore_pass.txt"
+            keytool -genkeypair \
+              -keystore "$RUNNER_TEMP/signing.jks" \
+              -storepass bluecord-ci-pass \
+              -keypass bluecord-ci-pass \
+              -alias bluecord-neo \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 3650 \
+              -dname "CN=Bluecord Neo, O=Kameil, C=BR"
+          fi
           cat > "$RUNNER_TEMP/config.ini" <<EOF
           [config]
           BaseDir = $RUNNER_TEMP/patcher-base
