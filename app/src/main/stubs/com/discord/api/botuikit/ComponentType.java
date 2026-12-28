@@ -1,6 +1,7 @@
 package com.discord.api.botuikit;
 
 import mods.parser.components.V2ChannelSelectComponent;
+import mods.parser.components.V2ContainerComponent;
 import mods.parser.components.V2FileComponent;
 import mods.parser.components.V2LabelComponent;
 import mods.parser.components.V2MediaGalleryComponent;
@@ -8,6 +9,7 @@ import mods.parser.components.V2MentionableSelectComponent;
 import mods.parser.components.V2RoleSelectComponent;
 import mods.parser.components.V2SectionComponent;
 import mods.parser.components.V2SeparatorComponent;
+import mods.parser.components.V2TextDisplayComponent;
 import mods.parser.components.V2ThumbnailComponent;
 import mods.parser.components.V2UserSelectComponent;
 
@@ -25,11 +27,12 @@ public enum ComponentType {
     MENTIONABLE_SELECT(7, V2MentionableSelectComponent.class),
     CHANNEL_SELECT(8, V2ChannelSelectComponent.class),
     SECTION(9, V2SectionComponent.class),
-    TEXT_DISPLAY(10, V2SectionComponent.class),
+    TEXT_DISPLAY(10, V2TextDisplayComponent.class),
     THUMBNAIL(11, V2ThumbnailComponent.class),
     MEDIA_GALLERY(12, V2MediaGalleryComponent.class),
     FILE(13, V2FileComponent.class),
-    SEPARATOR(17, V2SeparatorComponent.class),
+    SEPARATOR(14, V2SeparatorComponent.class),
+    CONTAINER(17, V2ContainerComponent.class),
     LABEL(18, V2LabelComponent.class),
 
     ;
