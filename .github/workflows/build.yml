@@ -109,13 +109,13 @@ jobs:
           ls -lh "$RUNNER_TEMP/patcher-base/compiled-aligned.apk"
 
       - name: Prepare APK
-        run: cp "$RUNNER_TEMP/patcher-base/compiled-aligned.apk" "$RUNNER_TEMP/bluecord-headers.apk"
+        run: cp "$RUNNER_TEMP/patcher-base/compiled-aligned.apk" "$RUNNER_TEMP/bluecord-neo.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bluecord-headers-apk
-          path: ${{ runner.temp }}/bluecord-headers.apk
+          name: bluecord-neo-apk
+          path: ${{ runner.temp }}/bluecord-neo.apk
           retention-days: 30
 
       - name: Publish GitHub Release
@@ -132,9 +132,9 @@ jobs:
             TAG="build-${{ github.run_number }}"
             FLAGS="--latest"
           fi
-          gh release create "$TAG" "$RUNNER_TEMP/bluecord-headers.apk" \
+          gh release create "$TAG" "$RUNNER_TEMP/bluecord-neo.apk" \
             --repo "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
-            --title "Bluecord Headers ($TAG)" \
-            --notes "Automated build with Copy Session Headers in Account Switcher." \
+            --title "Bluecord Neo ($TAG)" \
+            --notes "Automated build of Bluecord Neo (package com.bluecord.neo, installs alongside Bluecord) with Copy Session Headers and Components V2 support." \
             $FLAGS
