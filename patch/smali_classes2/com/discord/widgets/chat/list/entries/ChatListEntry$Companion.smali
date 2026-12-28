@@ -496,7 +496,9 @@
 
     check-cast v3, Lcom/discord/api/botuikit/Component;
 
-    instance-of v4, v3, Lcom/discord/api/botuikit/UnknownComponent;
+    invoke-static {v3}, Lmods/parser/components/web/V2ComponentsAttachment;->shouldShowCard(Lcom/discord/api/botuikit/Component;)Z
+
+    move-result v4
 
     if-eqz v4, :cond_0
 

@@ -8,6 +8,7 @@ import com.discord.api.botuikit.ActionRowComponent
 import com.discord.api.botuikit.ButtonComponent
 import com.discord.api.botuikit.Component
 import com.discord.api.botuikit.SelectComponent
+import com.discord.api.botuikit.UnknownComponent
 import com.discord.widgets.chat.list.FragmentLifecycleListener
 import com.discord.widgets.chat.list.adapter.WidgetChatListAdapter
 import com.discord.widgets.chat.list.adapter.WidgetChatListItem
@@ -15,6 +16,7 @@ import com.discord.widgets.chat.list.entries.ChatListEntry
 import com.google.android.material.card.MaterialCardView
 import mods.activity.browser.DiscordBrowserActivity
 import mods.parser.components.V2ChannelSelectComponent
+import mods.parser.components.V2Component
 import mods.parser.components.V2ContainerComponent
 import mods.parser.components.V2FileComponent
 import mods.parser.components.V2LabelComponent
@@ -41,6 +43,11 @@ class V2ComponentsAttachment(
         private val TAG = V2ComponentsAttachment::class.java.simpleName
         private const val FALLBACK_TEXT = "To see interactive V2 components you can open the web app"
         private const val SEPARATOR_LINE = "────────────"
+
+        @JvmStatic
+        fun shouldShowCard(component: Component?): Boolean {
+            return component is UnknownComponent || component is V2Component
+        }
     }
 
     override fun onPause() {}
