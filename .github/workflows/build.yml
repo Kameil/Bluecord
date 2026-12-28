@@ -1,0 +1,135 @@
+name: Build Bluecord APK
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout Bluecord
+        uses: actions/checkout@v4
+        with:
+          path: Bluecord
+
+      - name: Setup Java 8 (for BluecordPatcher toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "8"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle 8.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.2"
+
+      - name: Prepare Android SDK (API 34)
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager | sort -V | tail -n 1)
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Clone and build BluecordPatcher (headless CI mode)
+        run: |
+          git clone --depth 1 https://github.com/bluemods/BluecordPatcher.git BluecordPatcher
+          python3 - <<'PY'
+          from pathlib import Path
+          main_kt = Path("BluecordPatcher/src/main/kotlin/com/bluesmods/bluecordpatcher/Main.kt")
+          src = main_kt.read_text(encoding="utf-8")
+          old = '        holder.installApk(config.getCompiledAlignedApkFile()).exitOnFailure("Install")'
+          assert old in src, "Expected installApk line not found in Main.kt"
+          src = src.replace(old, '        LOG.info("CI mode: skipping adb install -> ${config.getCompiledAlignedApkFile()}")')
+          old_launch = 'holder.launchApk(it.packageName, it.launchableActivityClassName)'
+          if old_launch in src:
+              src = src.replace(old_launch, 'LOG.info("CI mode: skipping adb launch")')
+          # BluecordPatcher runs gradleBuildApk() before addProtos(), which breaks fresh clones
+          old_gradle = '        LOG.info("Executing gradle build, this can take a while...")'
+          old_protos = '        addProtos(holder, config)'
+          assert old_gradle in src and old_protos in src, "Expected gradle/protos lines not found in Main.kt"
+          src = src.replace(old_protos + '\n', '', 1)
+          src = src.replace(old_gradle, old_protos + '\n\n' + old_gradle, 1)
+          main_kt.write_text(src, encoding="utf-8")
+          PY
+          cd BluecordPatcher
+          gradle jar --no-daemon
+
+      - name: Generate signing keystore and config.ini
+        run: |
+          mkdir -p "$RUNNER_TEMP/patcher-base" "$RUNNER_TEMP/decompiled"
+          printf 'bluecord-ci-pass' > "$RUNNER_TEMP/keystore_pass.txt"
+          keytool -genkeypair \
+            -keystore "$RUNNER_TEMP/signing.jks" \
+            -storepass bluecord-ci-pass \
+            -keypass bluecord-ci-pass \
+            -alias bluecord \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 3650 \
+            -dname "CN=BluecordFork, O=Kameil, C=BR"
+          cat > "$RUNNER_TEMP/config.ini" <<EOF
+          [config]
+          BaseDir = $RUNNER_TEMP/patcher-base
+          BaseDecompiledApk = $RUNNER_TEMP/decompiled
+
+          [gradle]
+          ProjectHome = $GITHUB_WORKSPACE/Bluecord
+          JavaHome = $JAVA_HOME
+
+          [sign]
+          SigningType = Password
+          KeyStoreFile = $RUNNER_TEMP/signing.jks
+          KeyStorePassword = $RUNNER_TEMP/keystore_pass.txt
+          EOF
+
+      - name: Run BluecordPatcher
+        run: |
+          chmod +x Bluecord/gradlew
+          mkdir -p Bluecord/app/src/main/generated
+          JAR=$(find BluecordPatcher/build/libs -maxdepth 1 -name '*.jar' | head -n 1)
+          echo "Using patcher jar: $JAR"
+          printf 'y\ny\ny\ny\ny\n' | java -jar "$JAR" -v "$RUNNER_TEMP/config.ini"
+          ls -lh "$RUNNER_TEMP/patcher-base/compiled-aligned.apk"
+
+      - name: Prepare APK
+        run: cp "$RUNNER_TEMP/patcher-base/compiled-aligned.apk" "$RUNNER_TEMP/bluecord-headers.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bluecord-headers-apk
+          path: ${{ runner.temp }}/bluecord-headers.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="build-${{ github.run_number }}"
+          fi
+          gh release create "$TAG" "$RUNNER_TEMP/bluecord-headers.apk" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${GITHUB_SHA}" \
+            --title "Bluecord Headers ($TAG)" \
+            --notes "Automated build with Copy Session Headers in Account Switcher." \
+            --latest
