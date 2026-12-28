@@ -108,33 +108,42 @@ jobs:
           printf 'y\ny\ny\ny\ny\n' | java -jar "$JAR" -v "$RUNNER_TEMP/config.ini"
           ls -lh "$RUNNER_TEMP/patcher-base/compiled-aligned.apk"
 
-      - name: Prepare APK
-        run: cp "$RUNNER_TEMP/patcher-base/compiled-aligned.apk" "$RUNNER_TEMP/bluecord-neo.apk"
+      - name: Determine version and prepare APK
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF_NAME}"
+            FLAGS="--latest"
+          elif [[ "${GITHUB_REF_NAME}" == "dev" ]]; then
+            VERSION="v0.1.${{ github.run_number }}-dev"
+            FLAGS="--prerelease"
+          else
+            VERSION="v0.1.${{ github.run_number }}"
+            FLAGS="--latest"
+          fi
+          APK_NAME="bluecord-neo-${VERSION}.apk"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "flags=$FLAGS" >> "$GITHUB_OUTPUT"
+          cp "$RUNNER_TEMP/patcher-base/compiled-aligned.apk" "$RUNNER_TEMP/$APK_NAME"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: bluecord-neo-apk
-          path: ${{ runner.temp }}/bluecord-neo.apk
+          path: ${{ runner.temp }}/${{ steps.version.outputs.apk_name }}
           retention-days: 30
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-            FLAGS="--latest"
-          elif [[ "${GITHUB_REF_NAME}" == "dev" ]]; then
-            TAG="dev-build-${{ github.run_number }}"
-            FLAGS="--prerelease"
-          else
-            TAG="build-${{ github.run_number }}"
-            FLAGS="--latest"
-          fi
-          gh release create "$TAG" "$RUNNER_TEMP/bluecord-neo.apk" \
+          VERSION="${{ steps.version.outputs.version }}"
+          APK_NAME="${{ steps.version.outputs.apk_name }}"
+          FLAGS="${{ steps.version.outputs.flags }}"
+          gh release create "$VERSION" "$RUNNER_TEMP/$APK_NAME" \
             --repo "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
-            --title "Bluecord Neo ($TAG)" \
+            --title "Bluecord Neo $VERSION" \
             --notes "Automated build of Bluecord Neo (package com.bluecord.neo, installs alongside Bluecord) with Copy Session Headers and Components V2 support." \
             $FLAGS
