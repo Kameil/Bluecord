@@ -22,6 +22,8 @@
 
 .field public static final enum CHANNEL_SELECT:Lcom/discord/api/botuikit/ComponentType;
 
+.field public static final enum CONTAINER:Lcom/discord/api/botuikit/ComponentType;
+
 .field public static final enum FILE:Lcom/discord/api/botuikit/ComponentType;
 
 .field public static final enum LABEL:Lcom/discord/api/botuikit/ComponentType;
@@ -68,7 +70,7 @@
 .method private static synthetic $values()[Lcom/discord/api/botuikit/ComponentType;
     .locals 3
 
-    const/16 v0, 0x10
+    const/16 v0, 0x11
 
     new-array v0, v0, [Lcom/discord/api/botuikit/ComponentType;
 
@@ -165,6 +167,12 @@
     sget-object v1, Lcom/discord/api/botuikit/ComponentType;->LABEL:Lcom/discord/api/botuikit/ComponentType;
 
     const/16 v2, 0xf
+
+    aput-object v1, v0, v2
+
+    sget-object v1, Lcom/discord/api/botuikit/ComponentType;->CONTAINER:Lcom/discord/api/botuikit/ComponentType;
+
+    const/16 v2, 0x10
 
     aput-object v1, v0, v2
 
@@ -298,7 +306,7 @@
 
     const/16 v1, 0xa
 
-    const-class v2, Lmods/parser/components/V2SectionComponent;
+    const-class v2, Lmods/parser/components/V2TextDisplayComponent;
 
     const-string v3, "TEXT_DISPLAY"
 
@@ -344,7 +352,7 @@
 
     new-instance v0, Lcom/discord/api/botuikit/ComponentType;
 
-    const/16 v1, 0x11
+    const/16 v1, 0xe
 
     const-class v2, Lmods/parser/components/V2SeparatorComponent;
 
@@ -369,6 +377,20 @@
     invoke-direct {v0, v3, v4, v1, v2}, Lcom/discord/api/botuikit/ComponentType;-><init>(Ljava/lang/String;IILjava/lang/Class;)V
 
     sput-object v0, Lcom/discord/api/botuikit/ComponentType;->LABEL:Lcom/discord/api/botuikit/ComponentType;
+
+    new-instance v0, Lcom/discord/api/botuikit/ComponentType;
+
+    const/16 v1, 0x11
+
+    const-class v2, Lmods/parser/components/V2ContainerComponent;
+
+    const-string v3, "CONTAINER"
+
+    const/16 v4, 0x10
+
+    invoke-direct {v0, v3, v4, v1, v2}, Lcom/discord/api/botuikit/ComponentType;-><init>(Ljava/lang/String;IILjava/lang/Class;)V
+
+    sput-object v0, Lcom/discord/api/botuikit/ComponentType;->CONTAINER:Lcom/discord/api/botuikit/ComponentType;
 
     invoke-static {}, Lcom/discord/api/botuikit/ComponentType;->$values()[Lcom/discord/api/botuikit/ComponentType;
 
