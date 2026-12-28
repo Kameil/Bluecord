@@ -1,6 +1,17 @@
 package mods.parser.components.web
 
 import android.graphics.Color
+import android.graphics.Typeface
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.method.LinkMovementMethod
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StrikethroughSpan
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
+import android.text.style.URLSpan
 import android.view.View
 import android.widget.TextView
 import com.bluecord.R
@@ -30,10 +41,12 @@ import mods.parser.components.V2ThumbnailComponent
 import mods.parser.components.V2UserSelectComponent
 import mods.utils.LogUtils
 import mods.utils.RefreshUtils.WIDGET_CHAT_LIST
+import java.util.regex.Pattern
 
 /**
- * Renders readable text content from Discord Components V2 messages natively
- * while keeping the WebView fallback button for interactive V2 controls.
+ * Renders Discord Components V2 messages natively with basic Markdown and
+ * custom-emoji cleanup while keeping the WebView fallback button for
+ * interactive controls.
  */
 class V2ComponentsAttachment(
     adapter: WidgetChatListAdapter?
@@ -43,6 +56,16 @@ class V2ComponentsAttachment(
         private val TAG = V2ComponentsAttachment::class.java.simpleName
         private const val FALLBACK_TEXT = "To see interactive V2 components you can open the web app"
         private const val SEPARATOR_LINE = "────────────"
+        private const val MUTED_COLOR = 0xFF949BA4.toInt()
+        private const val CODE_BG_COLOR = 0x66000000
+        private const val MALE_COLOR = 0xFF58A6FF.toInt()
+        private const val FEMALE_COLOR = 0xFFF47FFF.toInt()
+
+        private val CUSTOM_EMOJI_PATTERN = Pattern.compile("<a?:([a-zA-Z0-9_]+):\\d+>")
+        private val LINK_PATTERN = Pattern.compile("\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)")
+        private val INLINE_TOKEN_PATTERN = Pattern.compile(
+            "`([^`\\n]+)`|\\*\\*(.+?)\\*\\*|~~(.+?)~~|\\*([^\\*\\n]+)\\*|_([^_\\n]+)_"
+        )
 
         @JvmStatic
         fun shouldShowCard(component: Component?): Boolean {
@@ -61,13 +84,25 @@ class V2ComponentsAttachment(
         val cardView = itemView.findViewById<MaterialCardView>(R.id.chat_list_item_attachment_card)
 
         val renderResult = renderComponents(entry.message.components)
+        val hasContent = renderResult.text.isNotEmpty()
 
         if (titleView != null) {
-            titleView.text = if (renderResult.text.isNotEmpty()) "Components V2" else "V2 Component"
+            if (hasContent) {
+                titleView.visibility = View.GONE
+            } else {
+                titleView.visibility = View.VISIBLE
+                titleView.text = "V2 Component"
+            }
         }
 
         if (bodyView != null) {
-            bodyView.text = if (renderResult.text.isNotEmpty()) renderResult.text else FALLBACK_TEXT
+            if (hasContent) {
+                bodyView.text = formatDiscordMarkdown(renderResult.text)
+                bodyView.movementMethod = LinkMovementMethod.getInstance()
+            } else {
+                bodyView.text = FALLBACK_TEXT
+            }
+            bodyView.setLineSpacing(0f, 1.18f)
             bodyView.setTextIsSelectable(true)
         }
 
@@ -87,6 +122,144 @@ class V2ComponentsAttachment(
                 message = entry.message
             )
         }
+    }
+
+    private fun formatDiscordMarkdown(raw: String): CharSequence {
+        val out = SpannableStringBuilder()
+        val lines = raw.split('\n')
+        for ((index, originalLine) in lines.withIndex()) {
+            if (index > 0) out.append('\n')
+            val lineStart = out.length
+            var line = originalLine
+            var headingScale: Float? = null
+            var isSubtext = false
+
+            when {
+                line.startsWith("### ") -> {
+                    line = line.substring(4)
+                    headingScale = 1.08f
+                }
+                line.startsWith("## ") -> {
+                    line = line.substring(3)
+                    headingScale = 1.18f
+                }
+                line.startsWith("# ") -> {
+                    line = line.substring(2)
+                    headingScale = 1.28f
+                }
+                line.startsWith("-# ") -> {
+                    line = line.substring(3)
+                    isSubtext = true
+                }
+            }
+
+            appendFormattedLine(out, line)
+            val lineEnd = out.length
+            if (lineEnd > lineStart) {
+                if (headingScale != null) {
+                    out.setSpan(StyleSpan(Typeface.BOLD), lineStart, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.setSpan(RelativeSizeSpan(headingScale), lineStart, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                } else if (isSubtext) {
+                    out.setSpan(RelativeSizeSpan(0.84f), lineStart, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.setSpan(ForegroundColorSpan(MUTED_COLOR), lineStart, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+        }
+        return out
+    }
+
+    private fun appendFormattedLine(out: SpannableStringBuilder, input: String) {
+        val withLinks = LINK_PATTERN.matcher(input)
+        var last = 0
+        while (withLinks.find()) {
+            appendInlineStyles(out, input.substring(last, withLinks.start()))
+            val label = withLinks.group(1) ?: ""
+            val url = withLinks.group(2) ?: ""
+            val start = out.length
+            appendInlineStyles(out, label)
+            if (out.length > start && url.isNotEmpty()) {
+                out.setSpan(URLSpan(url), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            last = withLinks.end()
+        }
+        appendInlineStyles(out, input.substring(last))
+    }
+
+    private fun appendInlineStyles(out: SpannableStringBuilder, text: String) {
+        if (text.isEmpty()) return
+        val matcher = INLINE_TOKEN_PATTERN.matcher(text)
+        var last = 0
+        while (matcher.find()) {
+            appendWithCustomEmojis(out, text.substring(last, matcher.start()))
+            val code = matcher.group(1)
+            val bold = matcher.group(2)
+            val strike = matcher.group(3)
+            val italicStar = matcher.group(4)
+            val italicUnder = matcher.group(5)
+            val start = out.length
+            when {
+                code != null -> {
+                    out.append(code)
+                    if (out.length > start) {
+                        out.setSpan(TypefaceSpan("monospace"), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        out.setSpan(BackgroundColorSpan(CODE_BG_COLOR), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+                bold != null -> {
+                    appendInlineStyles(out, bold)
+                    if (out.length > start) {
+                        out.setSpan(StyleSpan(Typeface.BOLD), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+                strike != null -> {
+                    appendInlineStyles(out, strike)
+                    if (out.length > start) {
+                        out.setSpan(StrikethroughSpan(), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+                italicStar != null -> {
+                    appendInlineStyles(out, italicStar)
+                    if (out.length > start) {
+                        out.setSpan(StyleSpan(Typeface.ITALIC), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+                italicUnder != null -> {
+                    appendInlineStyles(out, italicUnder)
+                    if (out.length > start) {
+                        out.setSpan(StyleSpan(Typeface.ITALIC), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+            }
+            last = matcher.end()
+        }
+        appendWithCustomEmojis(out, text.substring(last))
+    }
+
+    private fun appendWithCustomEmojis(out: SpannableStringBuilder, text: String) {
+        if (text.isEmpty()) return
+        val matcher = CUSTOM_EMOJI_PATTERN.matcher(text)
+        var last = 0
+        while (matcher.find()) {
+            out.append(text.substring(last, matcher.start()))
+            val name = matcher.group(1) ?: ""
+            when (name.lowercase()) {
+                "_" -> Unit // Drop blank/spacer custom icons (e.g. Pokétwo sprites)
+                "male" -> {
+                    val s = out.length
+                    out.append(" ♂")
+                    out.setSpan(ForegroundColorSpan(MALE_COLOR), s, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                "female" -> {
+                    val s = out.length
+                    out.append(" ♀")
+                    out.setSpan(ForegroundColorSpan(FEMALE_COLOR), s, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                "genderless" -> out.append(" ⚲")
+                else -> out.append(":$name:")
+            }
+            last = matcher.end()
+        }
+        out.append(text.substring(last))
     }
 
     private data class RenderResult(
