@@ -18,11 +18,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.Map;
 import java.util.Set;
 
 import mods.DiscordTools;
 import mods.dialog.Dialogs;
 import mods.dialog.StandardAlerts;
+import mods.rn.ReactNativeSpoof;
 import mods.utils.AuthenticationUtils;
 import mods.utils.ClipboardUtil;
 import mods.utils.DisplayNameUtils;
@@ -45,12 +47,14 @@ public class AccountSwitcher extends Preference {
                             "Restore",
                             "Delete Backups",
                             "Copy Current Token",
+                            "Copy Session Headers",
                     }, (dialog, which) -> {
                         switch (which) {
                             case 0: createBackup(context);  break;
                             case 1: restoreBackup(context); break;
                             case 2: deleteBackups(context); break;
                             case 3: copyToken(context); break;
+                            case 4: copySessionHeaders(context); break;
                         }
                     })
                     .setPositiveButton("Exit")
@@ -76,6 +80,55 @@ public class AccountSwitcher extends Preference {
                 ToastUtil.toast("failed to serialize token data");
             }
         });
+    }
+
+    private void copySessionHeaders(final Context context) {
+        StandardAlerts.showCopyTokenWarning(context, () -> {
+            try {
+                JSONObject clientHeaders = buildClientHeadersJson();
+                ClipboardUtil.copy(clientHeaders.toString(2));
+                ToastUtil.toast("Session headers copied (without token).");
+            } catch (JSONException ignore) {
+                ToastUtil.toast("failed to serialize session headers");
+            }
+        }, () -> {
+            try {
+                String token = StoreUtils.getAuthToken();
+                MeUser self = StoreUtils.getSelf();
+                String fingerprint = StoreStream.getAuthentication().getFingerprint$app_productionGoogleRelease();
+
+                JSONObject headersObj = new JSONObject();
+                Map<String, String> headerMap = ReactNativeSpoof.makeHeaderMap(token);
+                for (Map.Entry<String, String> entry : headerMap.entrySet()) {
+                    headersObj.put(entry.getKey(), entry.getValue());
+                }
+
+                JSONObject root = new JSONObject()
+                        .put("id", self != null ? self.getId() : JSONObject.NULL)
+                        .put("username", self != null ? self.getUsername() : JSONObject.NULL)
+                        .put("token", token != null ? token : JSONObject.NULL)
+                        .put("fingerprint", fingerprint != null ? fingerprint : JSONObject.NULL)
+                        .put("headers", headersObj)
+                        .put("client_headers", buildClientHeadersJson());
+
+                ClipboardUtil.copy(root.toString(2));
+                ToastUtil.toast("Full session JSON copied to clipboard. DO NOT SHARE!");
+            } catch (JSONException ignore) {
+                ToastUtil.toast("failed to serialize session data");
+            }
+        });
+    }
+
+    private JSONObject buildClientHeadersJson() throws JSONException {
+        JSONObject superProps = new JSONObject();
+        for (Map.Entry<String, Object> entry : ReactNativeSpoof.webSocketProperties().entrySet()) {
+            superProps.put(entry.getKey(), entry.getValue());
+        }
+        return new JSONObject()
+                .put("platform", "Android")
+                .put("user_agent", ReactNativeSpoof.userAgent())
+                .put("encoded_super_properties", ReactNativeSpoof.makeSuperProperties())
+                .put("super_properties", superProps);
     }
 
     private void deleteBackups(final Context context) {
